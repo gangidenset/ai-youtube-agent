@@ -50,12 +50,18 @@ importers:
       '@aya/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@aya/orchestrator':
+        specifier: workspace:*
+        version: link:../../packages/orchestrator
       '@aya/platforms':
         specifier: workspace:*
         version: link:../../packages/platforms
       '@aya/queue':
         specifier: workspace:*
         version: link:../../packages/queue
+      '@aya/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       '@fastify/cookie':
         specifier: ^11.1.5
         version: 11.1.5
@@ -145,6 +151,9 @@ importers:
       '@aya/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@aya/orchestrator':
+        specifier: workspace:*
+        version: link:../../packages/orchestrator
       '@aya/platforms':
         specifier: workspace:*
         version: link:../../packages/platforms
@@ -154,6 +163,9 @@ importers:
       '@aya/queue':
         specifier: workspace:*
         version: link:../../packages/queue
+      '@aya/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       '@node-rs/argon2':
         specifier: ^2.2.2
         version: 2.2.2
@@ -265,6 +277,12 @@ importers:
       '@aya/providers':
         specifier: workspace:*
         version: link:../providers
+      '@aya/queue':
+        specifier: workspace:*
+        version: link:../queue
+      '@aya/schemas':
+        specifier: workspace:*
+        version: link:../schemas
       zod:
         specifier: ^4.6.7
         version: 4.6.7
