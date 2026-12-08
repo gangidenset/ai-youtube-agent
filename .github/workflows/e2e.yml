@@ -1,0 +1,95 @@
+name: E2E
+
+# 画面の E2E テスト（スマホ幅 375px）。api / worker / web を起動し、Playwright で操作する。
+# Claude / YouTube は mock（API キーを使わない）。スクリーンショットは Artifacts「e2e-screenshots」に保存する。
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      # E2E 専用の使い捨て DB（認証情報もこのジョブ内だけで使う固定値）
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aya
+          POSTGRES_PASSWORD: aya
+          POSTGRES_DB: aya
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aya -d aya"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      DATABASE_URL: postgresql://aya:aya@localhost:5432/aya
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Prepare .env and seed user
+        # .env.example から .env を作る（Secret は実行ごとにランダム生成）。ログイン用のパスワードもその場で作り、ログに出さない
+        run: |
+          pnpm env:init
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "E2E_EMAIL=owner@example.com" >> "$GITHUB_ENV"
+          pnpm db:deploy
+          SEED_OWNER_EMAIL=owner@example.com SEED_OWNER_PASSWORD="$password" pnpm db:seed
+      - name: Build
+        run: pnpm build
+      - name: Install browser
+        run: pnpm --filter @aya/e2e exec playwright install --with-deps chromium
+      - name: Start api / worker / web
+        run: scripts/e2e-start.sh
+      - name: E2E test
+        run: pnpm --filter @aya/e2e e2e
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-screenshots
+          path: apps/e2e/screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report
+          path: |
+            apps/e2e/playwright-report/
+            apps/e2e/test-results/
+            tmp/e2e-logs/
+          if-no-files-found: ignore
+          retention-days: 14

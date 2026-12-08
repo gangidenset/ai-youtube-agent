@@ -45,7 +45,7 @@ Claudeを「AI動画ディレクター兼AIオーケストレーター」とし�
   - #8 Trend Score / Originality / トレンド分析、#9 企画生成と AUTO_TOP・手動選択・差し替え UI
   - #10 台本生成・修正（版管理・差分・NG ワード）、プロジェクト画面
   - 依存関係の override: effect ^3.22.1、cross-spawn ^7.1.0（どちらも Prisma 経由。Prisma 更新後に削除）
-- #14（SNS 別メタデータの一括生成 `optimize_platforms`・かんたん生成 `POST /quick-generate`・SNS 別の結果カード）はブランチ claude/cool-mccarthy-ivq17d で実装済み（PR・人間のレビュー待ち。マイグレーション `project_targets` を含む）
+- #14 SNS 別メタデータの一括生成（`optimize_platforms`）・かんたん生成（`POST /quick-generate`）・SNS 別の結果カード（PR #33 でマージ済み。マイグレーション `project_targets` を含む）
 - 残りの Issue: #11（承認画面）→ #12（ダッシュボード）→ #15（Phase 2）
 - 次の作業: #11。台本 → SNS 別テキスト → `WAITING_APPROVAL` まではつながった（#14）。承認待ちになったら `approval_requests` を作り、承認（→ `READY_FOR_DOWNLOAD`）・修正・却下を実装する。SNS 別テキストは `platform_variants`（`READY` / `PENDING` + `metadata_issues`）
 - 未確認: 実際の Anthropic API / YouTube Data API への送信（作業環境に API キーが無く、mock で確認している）
@@ -57,6 +57,8 @@ Claudeを「AI動画ディレクター兼AIオーケストレーター」とし�
   - `packages/db` で `DATABASE_URL=postgresql://aya:aya@localhost:5432/aya npx prisma migrate deploy`
   - 画面確認用のユーザーは `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD` を指定して `npx tsx prisma/seed.ts`（パスワードはログに出さない）
 - テスト: `CI=1 DATABASE_URL=... REDIS_URL=redis://localhost:6379 pnpm test`（パッケージは順番に実行）
+- 画面の E2E テスト（`apps/e2e`、Playwright・幅 375px・Claude / YouTube は mock）: `pnpm build` → `scripts/e2e-start.sh`（api / worker / web を起動、ログは `tmp/e2e-logs/`）→ `E2E_PASSWORD=<seed の OWNER のパスワード> pnpm --filter @aya/e2e e2e`。作業環境では `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium` を付ける。スクリーンショットは `apps/e2e/screenshots/`
+- GitHub Actions の `E2E` ワークフロー（PR・main への push・手動実行）が同じテストを流し、スクリーンショットを Artifacts `e2e-screenshots` に保存する
 - 画面確認: ビルド後に api / worker を `node --env-file=../../.env dist/index.js`、web を `pnpm start` で起動し、Playwright（幅 375px）で確認。API キーが無ければ Claude / YouTube は mock
 - GitHub は `gh api`（REST）で操作する（`gh pr` などの GraphQL 系は使えない）
 

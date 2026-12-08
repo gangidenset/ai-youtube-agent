@@ -44,3 +44,8 @@ next-env.d.ts
 
 # Prisma Client（prisma generate で生成）
 packages/db/src/generated/
+
+# E2E（Playwright）の結果
+apps/e2e/test-results/
+apps/e2e/playwright-report/
+apps/e2e/screenshots/
