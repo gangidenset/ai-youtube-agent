@@ -1,6 +1,6 @@
 # プロジェクト引き継ぎ（Claude プロジェクト設定用）
 
-> 最終更新: 2026-11-03
+> 最終更新: 2026-12-08
 > Claude のプロジェクトに、以下の 4 項目をそれぞれ貼り付けて使う。
 
 ---
@@ -33,19 +33,31 @@ Claudeを「AI動画ディレクター兼AIオーケストレーター」とし�
 - 「運用するほど改善する動画制作システム」（投稿後の実績から成功パターンを学び、次回の企画に反映する）。
 - 特定SNS専用ではなく「1つの企画から複数SNS向けコンテンツを生成するプラットフォーム」。
 
-## リポジトリ・開発状況（2026-11-03 時点）
-- GitHub: gangidenset/ai-youtube-agent
-- 作業ブランチ: claude/ai-youtube-agent-dev-7v9c5g（main ブランチはまだ無い。作成とブランチ保護の設定は人間の承認待ち）
-- 完了:
-  - Phase 0 設計（docs/ 配下 12 ファイル + 本引き継ぎ、ADR-001〜007）
-  - Monorepo 基盤（pnpm + Turborepo）、GitHub Actions（CI: lint/typecheck/test/build、Security: gitleaks/pnpm audit/CodeQL）、Dependabot
-  - packages/platforms（SNS最適化レイヤー: PlatformConfig・Registry・Adapter・フックテンプレート・レンダー計画・キャッシュキー、テスト38件）
-  - packages/schemas（§17 台本スキーマ）、packages/core（Workflow 状態と遷移）
-  - apps/api（/healthz, /api/v1/platform-targets）、apps/worker・apps/web（雛形）
-- GitHub Issues: #1〜#12（Phase 1）、#13〜#14（複数SNS・Phase 1）、#15（Phase 2）
-  - #1 と #13 は実装済み（PR 未作成）
-- 次の作業: Issue #2（docker compose + 環境変数の検証）→ #3（Prisma スキーマ）→ #4（認証）→ #5（Queue・状態機械）…
-- 未対応: Dependabot の GitHub Actions 更新 PR 3件（マージ判断待ち）
+## リポジトリ・開発状況（2026-12-08 時点）
+- GitHub: gangidenset/ai-youtube-agent（既定ブランチ: main）
+- 作業ブランチ: claude/ai-youtube-agent-dev-7v9c5g（main と同じ位置から作業を始める。マージ済みなら main から作り直す）
+- main に入っているもの（PR #28 / #30 / #31、CI・Security とも成功）:
+  - Phase 0 設計（docs/、ADR-001〜007）、Monorepo 基盤、CI（lint/typecheck/test/build、DB・Redis を使う統合テスト）、Security（gitleaks / pnpm audit / CodeQL）、Dependabot
+  - #1 / #13 Monorepo・SNS 最適化レイヤー（packages/platforms）
+  - #2 docker compose・環境変数の検証、#3 Prisma スキーマ、#4 認証（DB セッション・CSRF・ロール）
+  - #5 ジョブキュー（Transactional Outbox・リトライ・回収）と Workflow の遷移ガード
+  - #6 ClaudeProvider（構造化出力・コスト記録・判断のガード）、#7 YouTube 市場分析（クォータ管理）
+  - #8 Trend Score / Originality / トレンド分析、#9 企画生成と AUTO_TOP・手動選択・差し替え UI
+  - #10 台本生成・修正（版管理・差分・NG ワード）、プロジェクト画面
+  - 依存関係の override: effect ^3.22.1、cross-spawn ^7.1.0（どちらも Prisma 経由。Prisma 更新後に削除）
+- 残りの Issue: #14（SNS 別メタデータ一括生成 + 出力先 SNS 選択 UI）→ #11（承認画面）→ #12（ダッシュボード）→ #15（Phase 2）
+- 次の作業: #14。台本ができた後 `SCRIPT_GENERATION → PLATFORM_OPTIMIZATION`（`optimize_platforms` ジョブ）→ `WAITING_APPROVAL` をつなぐ。今は台本ができた `SCRIPT_GENERATION` のまま修正を受け付けている
+- 未確認: 実際の Anthropic API / YouTube Data API への送信（作業環境に API キーが無く、mock で確認している）
+- 実装メモ: docs/ai-orchestrator.md（#8〜#10）、docs/workflow.md（#5）、docs/api.md
+
+### ローカル開発の注意（クラウドの作業環境）
+- 環境が作り直されると Docker が止まり、DB が空になることがある
+  - `dockerd` を起動 → `docker compose -f infra/docker/docker-compose.yml up -d --wait postgres redis`
+  - `packages/db` で `DATABASE_URL=postgresql://aya:aya@localhost:5432/aya npx prisma migrate deploy`
+  - 画面確認用のユーザーは `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD` を指定して `npx tsx prisma/seed.ts`（パスワードはログに出さない）
+- テスト: `CI=1 DATABASE_URL=... REDIS_URL=redis://localhost:6379 pnpm test`（パッケージは順番に実行）
+- 画面確認: ビルド後に api / worker を `node --env-file=../../.env dist/index.js`、web を `pnpm start` で起動し、Playwright（幅 375px）で確認。API キーが無ければ Claude / YouTube は mock
+- GitHub は `gh api`（REST）で操作する（`gh pr` などの GraphQL 系は使えない）
 
 ## 決定事項（ADR）
 - ADR-002 動画生成: Kling 3.0 Standard。音声なしの720pで生成し、FFmpegで1080×1920にアップスケール
