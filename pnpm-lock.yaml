@@ -275,6 +275,9 @@ importers:
       '@aya/db':
         specifier: workspace:*
         version: link:../db
+      '@aya/platforms':
+        specifier: workspace:*
+        version: link:../platforms
       '@aya/providers':
         specifier: workspace:*
         version: link:../providers

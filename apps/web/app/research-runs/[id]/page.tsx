@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
@@ -19,6 +19,7 @@ const POLL_MS = 3000;
 
 export default function ResearchRunPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const session = useSession();
   const [run, setRun] = useState<ResearchRunDetail | null>(null);
   const [trends, setTrends] = useState<{ notice: string; trends: TrendItem[] } | null>(null);
@@ -47,6 +48,13 @@ export default function ResearchRunPage() {
     const timer = setTimeout(() => void load(), POLL_MS);
     return () => clearTimeout(timer);
   }, [run, load]);
+
+  // かんたん生成は、企画が自動採用されたらそのまま結果（プロジェクト）の画面へ進む
+  const quick = run?.params?.mode === "QUICK";
+  const projectId = ideas?.project?.id;
+  useEffect(() => {
+    if (quick && projectId) router.replace(`/projects/${projectId}`);
+  }, [quick, projectId, router]);
 
   if (!session || (!run && !error)) return <main style={styles.card}>読み込み中…</main>;
   if (!run) return <main style={styles.card}>{error}</main>;
@@ -83,6 +91,12 @@ export default function ResearchRunPage() {
           本）・クォータ {run.quotaUsed} units
         </span>
       </p>
+      {quick && (
+        <p style={styles.muted}>
+          かんたん生成: テーマ「{run.params?.theme}」。企画が自動で採用されると、SNS
+          別の結果の画面へ移ります。
+        </p>
+      )}
       {IN_PROGRESS_STATES.has(run.state) && (
         <p style={styles.muted}>処理中です。この画面は自動で更新されます。</p>
       )}

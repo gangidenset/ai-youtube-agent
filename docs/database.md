@@ -86,7 +86,7 @@ erDiagram
 | テーブル | 主要カラム |
 |------|------|
 | `video_ideas` | research_run_id, channel_id, label (`A`/`B`/`C`), title, theme, target, hook, story, duration_sec, scene_count, cta, trend_score, originality_score, score_rationale (jsonb), similar_videos (jsonb), copy_risk, policy_risk（AUTO_TOP の採用条件に使用）, risks (jsonb), status (`PROPOSED`/`SELECTED`/`DISCARDED`) |
-| `video_projects` | channel_id, idea_id, code (`VP-0001`), format, state, resume_state（PAUSED / FAILED から戻る先）, current_script_version, current_render_id, total_cost_usd, paused_reason, failed_reason |
+| `video_projects` | channel_id, idea_id, code (`VP-0001`), format, state, resume_state（PAUSED / FAILED から戻る先）, current_script_version, targets text[]（出力先 Target ID。企画の採用時に決める。かんたん生成で選んだもの、無ければ channel_settings.default_targets）, current_render_id, total_cost_usd, paused_reason, failed_reason |
 | `scripts` | project_id, version, parent_version, content (jsonb：§17 の台本 JSON), schema_version, created_by (`AI`/`USER`), revision_id ※(project_id, version) unique |
 | `video_scenes` | script_id, scene_number, priority（`CORE`/`OPTIONAL`：尺の短い Target で省略可能）, duration_sec, visual_prompt, narration, subtitle, sound_effect, transition |
 | `project_revisions` ★ | project_id, from_version, to_version, instruction（例: 「冒頭を強く」）, requested_by, diff_summary (jsonb) |

@@ -1,4 +1,4 @@
-import type { IdeaSet, ReviseScriptOutput, TrendAnalysis } from "@aya/orchestrator";
+import type { IdeaSet, PlatformMetadataOutput, ReviseScriptOutput, TrendAnalysis } from "@aya/orchestrator";
 import { MockClaudeProvider } from "@aya/providers";
 import type { Script } from "@aya/schemas";
 
@@ -91,6 +91,32 @@ export function createMockClaude(): MockClaudeProvider {
         cta: field("cta") || "続きはプロフィールから",
         description: `（mock）${theme}について短く解説します。`,
         hashtags: ["#mock", "#shorts"],
+      };
+    },
+    create_platform_metadata: (task): PlatformMetadataOutput => {
+      // 頼まれた target ごとに、上限の小さい項目にも収まる短い文を返す
+      const ids = [...task.prompt.matchAll(/（target_id: ([a-z0-9_]+)）/g)].map((m) => m[1] ?? "");
+      const title = task.prompt.match(/"title": "([^"]*)"/)?.[1] ?? "（mock）タイトル";
+      return {
+        targets: ids.map((id) => {
+          const hints = task.prompt.split(`（target_id: ${id}）`)[1]?.split("\n## ")[0] ?? "";
+          const uses = (label: string) => !new RegExp(`${label}: 使わない`).test(hints);
+          const template = hints.match(/推奨テンプレート: ([a-z_]+)/)?.[1] ?? "";
+          return {
+            target_id: id,
+            title: uses("タイトル") ? `（mock）${title}`.slice(0, 40) : "",
+            caption: uses("投稿文/キャプション") ? "（mock）要点を短くまとめました" : "",
+            description: uses("説明文") ? "（mock）動画の内容を短く説明します" : "",
+            hashtags: ["#mock", "#ショート動画"],
+            cta: "（mock）保存して見返してね",
+            hook: {
+              template_id: template,
+              narration: "（mock）知らないと損するかも？",
+              overlay_text: "知らないと損？",
+            },
+            fit_note: "（mock）推定: この SNS の短尺動画の傾向に合いそうです",
+          };
+        }),
       };
     },
     revise: (task): ReviseScriptOutput => {

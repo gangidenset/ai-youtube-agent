@@ -9,6 +9,9 @@ export const STATE_LABEL: Record<string, string> = {
   REVISING: "修正中",
   PLATFORM_OPTIMIZATION: "SNS 別のテキストを作成中",
   WAITING_APPROVAL: "承認待ち",
+  READY_FOR_DOWNLOAD: "承認済み",
+  REJECTED: "却下",
+  CANCELLED: "中止",
   PAUSED: "一時停止中（クォータ不足など）",
   FAILED: "失敗",
 };
@@ -40,4 +43,24 @@ export const FIELD_LABEL: Record<string, string> = {
   sound_effect: "効果音",
   transition: "切り替え",
   priority: "優先度",
+};
+
+export const VARIANT_STATUS_LABEL = {
+  GENERATING: "作成中",
+  PENDING: "要確認",
+  READY: "確認待ち",
+  APPROVED: "承認済み",
+  REJECTED: "却下",
+} as const;
+
+/** SNS 別テキストの項目名 */
+export const VARIANT_FIELD_LABEL: Record<string, string> = {
+  title: "タイトル",
+  caption: "投稿文",
+  description: "説明文",
+  hashtags: "ハッシュタグ",
+  cta: "CTA",
+  chapters: "チャプター",
+  postText: "投稿文（ハッシュタグ込み）",
+  content: "内容",
 };

@@ -8,9 +8,10 @@ import {
   REVISION_SCOPES,
   type ReviseScriptRequest,
   saveScriptVersion,
+  startPlatformOptimization,
 } from "@aya/orchestrator";
 import type { ClaudeProvider } from "@aya/providers";
-import { applyTransition, type JobHandler, NonRetryableError } from "@aya/queue";
+import { type JobHandler, NonRetryableError } from "@aya/queue";
 import { ScriptSchema } from "@aya/schemas";
 import { z } from "zod";
 import { completeCheckedScript, toChannelInput, toIdeaInput } from "./generate-script";
@@ -31,7 +32,7 @@ export interface ReviseDeps {
  * 1. 今の台本・修正指示・企画の核を Claude に渡し、新しい台本を受け取る
  * 2. 修正の範囲と target を機械的に守り（applyRevisionScope）、NG ワード・断定表現を確認する
  * 3. 新しい版として保存し、project_revisions に差分（変わったシーン）を記録する
- * 4. 承認待ちからの修正（REVISING）なら SCRIPT_GENERATION に戻す（以降の工程は Issue #14 / Phase 2 で接続）
+ * 4. PLATFORM_OPTIMIZATION に進め、SNS 別テキストを作り直す（optimize_platforms）。その後また承認待ちになる
  */
 export function reviseHandler(deps: ReviseDeps): JobHandler {
   return async (ctx) => {
@@ -118,12 +119,14 @@ export function reviseHandler(deps: ReviseDeps): JobHandler {
         where: { id: project.id },
         select: { state: true },
       });
-      if (now.state === "REVISING") {
-        await applyTransition(tx, {
-          entityType: "PROJECT",
-          entityId: project.id,
-          from: "REVISING",
-          to: "SCRIPT_GENERATION",
+      // SNS 別テキストを新しい台本に合わせて作り直す（変更が無ければ既存のテキストをそのまま使う）
+      if (now.state === "REVISING" || now.state === "SCRIPT_GENERATION") {
+        await startPlatformOptimization(tx, {
+          projectId: project.id,
+          channelId: project.channelId,
+          from: now.state,
+          scriptVersion: saved?.version ?? revision.fromVersion,
+          origin: revision.id,
           trigger: "JOB",
           jobId: ctx.job.id,
         });

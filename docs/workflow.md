@@ -42,7 +42,7 @@ stateDiagram-v2
   }
 ```
 
-Phase 1 では `SCRIPT_GENERATION → PLATFORM_OPTIMIZATION（テキストのみ）→ WAITING_APPROVAL`（台本承認モード）に短縮する。
+Phase 1 では `SCRIPT_GENERATION → PLATFORM_OPTIMIZATION（テキストのみ）→ WAITING_APPROVAL`（台本承認モード）に短縮する（Issue #14 で接続済み）。承認待ちからの修正は `WAITING_APPROVAL → REVISING → PLATFORM_OPTIMIZATION` で SNS 別テキストを作り直してから承認待ちに戻る。
 
 §9 の `YOUTUBE_UPLOAD` は複数 SNS 対応に合わせて `PUBLISHING`（Target ごと）に一般化した（ADR-007）。
 

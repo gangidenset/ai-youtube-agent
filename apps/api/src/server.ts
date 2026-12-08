@@ -13,7 +13,9 @@ import { registerErrorHandler } from "./errors";
 import { authRoutes } from "./routes/auth";
 import { platformTargetRoutes } from "./routes/platform-targets";
 import { projectRoutes } from "./routes/projects";
+import { quickGenerateRoutes } from "./routes/quick-generate";
 import { researchRunRoutes } from "./routes/research-runs";
+import { variantRoutes } from "./routes/variants";
 
 export interface ServerDeps {
   config: AppConfig;
@@ -63,9 +65,12 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     sessionSecret: env.SESSION_SECRET,
     secureCookie,
   });
-  await platformTargetRoutes(app, deps.platforms ?? createDefaultRegistry());
+  const platforms = deps.platforms ?? createDefaultRegistry();
+  await platformTargetRoutes(app, platforms);
   await researchRunRoutes(app, deps.prisma);
+  await quickGenerateRoutes(app, deps.prisma, platforms);
   await projectRoutes(app, deps.prisma);
+  await variantRoutes(app, deps.prisma, platforms);
 
   return app;
 }

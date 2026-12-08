@@ -15,6 +15,7 @@ import {
 import { useSession } from "../../../lib/session";
 import { FIELD_LABEL, SCOPE_LABEL, STATE_LABEL } from "../../labels";
 import { styles } from "../../styles";
+import { VariantsSection } from "./variants-section";
 
 const POLL_MS = 3000;
 
@@ -179,7 +180,11 @@ export default function ProjectPage() {
       </p>
       {waiting && !project.lastError && (
         <p style={styles.muted}>
-          {project.currentScriptVersion === null ? "台本を作成中です" : "修正中です"}
+          {project.currentScriptVersion === null
+            ? "台本を作成中です"
+            : project.state === "PLATFORM_OPTIMIZATION"
+              ? "SNS 別のテキストを作成中です"
+              : "修正中です"}
           。この画面は自動で更新されます。
         </p>
       )}
@@ -193,6 +198,12 @@ export default function ProjectPage() {
           {error}
         </p>
       )}
+
+      <VariantsSection
+        projectId={project.id}
+        csrfToken={session.csrfToken}
+        version={`${project.state}:${project.currentScriptVersion ?? 0}:${project.working}`}
+      />
 
       {script && (
         <section style={styles.section}>
