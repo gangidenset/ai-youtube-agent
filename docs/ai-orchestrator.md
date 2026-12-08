@@ -234,4 +234,20 @@ Data: research_run:..., competitor_video:...(12件)
 | API | `GET /projects/:id`、`GET /projects/:id/scripts/:version`、`GET /projects/:id/scripts/diff?from&to`、`POST /projects/:id/revisions`（202） | 所属していないチャンネルは 404、閲覧者の修正依頼は 403 |
 | 画面 | `apps/web/app/projects/[id]` | 台本（シーン・省略可の印）、修正の依頼（範囲を選べる）、修正の履歴と差分。処理中は 3 秒ごとに自動更新 |
 
-Phase 1 の流れ（`SCRIPT_GENERATION → PLATFORM_OPTIMIZATION → WAITING_APPROVAL`）のうち、`PLATFORM_OPTIMIZATION` への接続は SNS 別テキストの生成（Issue #14）で行う。それまでは台本ができた `SCRIPT_GENERATION` のまま修正を受け付ける（遷移表は変えていない）。
+台本ができたら `PLATFORM_OPTIMIZATION` へ進む（Issue #14）。#14 より前に作られ、台本ができた `SCRIPT_GENERATION` のまま止まっているプロジェクトも、修正を依頼すれば同じ流れに乗る。
+
+## 実装メモ（Issue #14: SNS 別メタデータの一括生成 / かんたん生成）
+
+| 部品 | 場所 | 内容 |
+|------|------|------|
+| プロンプト | `packages/orchestrator/src/tasks/platform-metadata.ts`（`create-platform-metadata@v1`） | マスター台本と、選ばれた Target の作法（`adapter.buildMetadataPromptHints()` が設定データから作る）・推奨フックテンプレートを渡し、**全 Target を 1 回で**生成する。使わない項目は空文字で返させる（構造化出力で省略可能な項目を避ける）。ルールとチャンネル設定はキャッシュ対象、effort は low。`fit_note` にその SNS への適合の所見（推定）を書かせる |
+| 変換・検証 | 同上 `toTargetMetadata()` / `checkTargetMetadata()` | 上限が null の項目（その SNS で使わない）は捨て、未登録のフックテンプレートは推奨の先頭に置き換え、Adapter の `normalizeMetadata`（ハッシュタグ整形・固定タグ・個数）を通す。検証は Adapter の `validateMetadata` に NG ワード・断定表現を加えたもの |
+| ジョブ | `apps/worker/src/jobs/optimize-platforms.ts`（`optimize_platforms`、キュー `llm`） | 1 回目で問題があった Target だけ、問題点（「上限 280」など）を添えて 1 回だけ再要求する（小さい呼び出し）。問題が残った Target・生成されなかった Target は `PENDING` + `metadata_issues` で保存し、他の Target は `READY` で続行（Target 単位で失敗を隔離）。最後に `WAITING_APPROVAL` へ。同じ版のテキストが既にある Target は作り直さない（再実行・変更の無い修正） |
+| 接続 | `packages/orchestrator/src/variants.ts` `startPlatformOptimization()` | 台本の保存（`generate_script`）・修正の保存（`revise`）と同じトランザクションで `PLATFORM_OPTIMIZATION` へ遷移し、ジョブを登録する。冪等キーは `optimize_platforms:{project}:v{版}:{initial｜修正 ID}` |
+| 出力先 | `video_projects.targets` | 企画の採用時（`selectIdea`）に、市場分析の `params.targets`（かんたん生成）かチャンネルの `default_targets` を保存する。Registry に無い ID は使わない（`resolveProjectTargets`） |
+| 手動修正 | 同上 `updateVariantText()` | 承認待ちの間だけ。テキストを書き換えて検証し直し、`READY` / `PENDING` を付け直す。`render_asset_id` / `render_cache_key` には触れない（再レンダリングは発生しない）。`metadata.editedByUser` を立て、監査ログ（`system_logs`）に残す |
+| 不確実性 | 同上 `trendUncertainty()` | 市場データの取得元（`TREND_DATA_PLATFORMS`、現状 YouTube）以外の SNS は「推定」と表示する。Claude の `fit_note` も「AI の所見（推定）」として出す |
+| API | `GET /platform-targets`、`GET /channels/:id/settings`、`POST /quick-generate`（202、Idempotency-Key 必須）、`GET /projects/:id/variants`、`PATCH /projects/:id/variants/:targetId` | かんたん生成は `keywords = [テーマ]`・`params.mode = "QUICK"` の市場分析を作る。この分析はチャンネル設定に関係なく AUTO_TOP（条件を満たす案が無ければ人の選択を待つ）。出力先を省略したらチャンネルの既定 |
+| 画面 | `apps/web/app/channels/[id]`（かんたん生成）、`apps/web/app/projects/[id]`（SNS 別の結果） | ① テーマ ② SNS（既定にチェック）③ [動画を生成] → 市場分析の画面 → 企画が自動採用されたらプロジェクトの画面へ移る。SNS ごとのカードにタイトル・投稿文（ハッシュタグ込みの貼り付けられる形）・CTA・フック、コピーボタン、問題点、不確実性、テキストの修正フォーム |
+
+Phase 1 では承認依頼（`approval_requests`）の作成と承認・却下は扱わない（Issue #11）。`PUT /projects/:id/targets`・Target 単位の再生成・ダウンロードも未実装（必要になった時点で追加）。

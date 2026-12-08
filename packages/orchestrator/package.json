@@ -18,6 +18,7 @@
   "dependencies": {
     "@aya/core": "workspace:*",
     "@aya/db": "workspace:*",
+    "@aya/platforms": "workspace:*",
     "@aya/providers": "workspace:*",
     "@aya/queue": "workspace:*",
     "@aya/schemas": "workspace:*",

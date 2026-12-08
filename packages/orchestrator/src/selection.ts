@@ -29,6 +29,14 @@ export interface SelectIdeaResult {
   unchanged: boolean;
 }
 
+/** 市場分析の開始時に選ばれた出力先（POST /quick-generate）。指定が無ければ null */
+export function runTargets(params: unknown): string[] | null {
+  const targets = (params as { targets?: unknown } | null)?.targets;
+  if (!Array.isArray(targets)) return null;
+  const ids = targets.filter((t): t is string => typeof t === "string" && t.length > 0);
+  return ids.length > 0 ? ids : null;
+}
+
 /** 動画プロジェクトの連番（VP-0001） */
 async function nextProjectCode(tx: TxClient): Promise<string> {
   const last = await tx.videoProject.findFirst({
@@ -73,6 +81,7 @@ async function selectInTx(tx: TxClient, input: SelectIdeaInput): Promise<SelectI
         `この市場分析は企画を選べる状態ではありません（${run.state}）`,
       );
     }
+    const settings = await tx.channelSettings.findUnique({ where: { channelId: idea.channelId } });
     const created = await tx.videoProject.create({
       data: {
         channelId: idea.channelId,
@@ -80,6 +89,8 @@ async function selectInTx(tx: TxClient, input: SelectIdeaInput): Promise<SelectI
         code: await nextProjectCode(tx),
         state: "SCRIPT_GENERATION",
         format: "SHORTS_9_16",
+        // 出力先 SNS: かんたん生成で選ばれたもの、無ければチャンネルの既定
+        targets: runTargets(run.params) ?? settings?.defaultTargets ?? [],
       },
     });
     await tx.videoIdea.update({ where: { id: idea.id }, data: { status: "SELECTED" } });

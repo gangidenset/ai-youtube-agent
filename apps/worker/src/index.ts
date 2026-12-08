@@ -7,6 +7,7 @@ import { Redis } from "ioredis";
 import { marketResearchHandler } from "./jobs/market-research";
 import { generateIdeaHandler } from "./jobs/generate-idea";
 import { generateScriptHandler } from "./jobs/generate-script";
+import { optimizePlatformsHandler } from "./jobs/optimize-platforms";
 import { reviseHandler } from "./jobs/revise";
 import { trendAnalysisHandler } from "./jobs/trend-analysis";
 import { createMockClaude } from "./mock-claude";
@@ -19,6 +20,7 @@ async function main() {
   const prisma = createPrismaClient(config.env.DATABASE_URL);
   const redis = new Redis(config.env.REDIS_URL, { maxRetriesPerRequest: 1 });
   const createYouTube = createYouTubeFactory(config, prisma, new RedisCacheStore(redis));
+  const platforms = createDefaultRegistry();
   const claude: ClaudeProvider =
     config.providers.claude === "live" && config.env.ANTHROPIC_API_KEY
       ? new AnthropicClaudeProvider({
@@ -37,6 +39,7 @@ async function main() {
     generate_idea: generateIdeaHandler({ prisma, claude }),
     generate_script: generateScriptHandler({ prisma, claude }),
     revise: reviseHandler({ prisma, claude }),
+    optimize_platforms: optimizePlatformsHandler({ prisma, claude, platforms }),
   };
 
   const runtime = startQueueRuntime({
@@ -46,9 +49,7 @@ async function main() {
     log: (message) => console.error(`[worker] ${message}`),
   });
 
-  const targets = createDefaultRegistry()
-    .list()
-    .map((c) => c.id);
+  const targets = platforms.list().map((c) => c.id);
   console.log(
     `[worker] started (queues: ${QUEUE_NAMES.join(", ")}; youtube: ${config.providers.youtube}, claude: ${config.providers.claude}, video: ${config.providers.video.join(" > ")}, tts: ${config.providers.tts.join(" > ")}, targets: ${targets.join(", ")})`,
   );

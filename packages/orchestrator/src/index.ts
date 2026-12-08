@@ -6,3 +6,5 @@ export * from "./tasks/generate-idea";
 export * from "./selection";
 export * from "./tasks/generate-script";
 export * from "./scripts";
+export * from "./tasks/platform-metadata";
+export * from "./variants";

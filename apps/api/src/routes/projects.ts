@@ -75,7 +75,10 @@ export async function projectRoutes(app: FastifyInstance, prisma: PrismaClient):
         include: { requester: { select: { displayName: true } } },
       }),
       prisma.workflowJob.findMany({
-        where: { projectId: project.id, jobType: { in: ["generate_script", "revise"] } },
+        where: {
+          projectId: project.id,
+          jobType: { in: ["generate_script", "revise", "optimize_platforms"] },
+        },
         orderBy: { createdAt: "desc" },
         take: 10,
       }),

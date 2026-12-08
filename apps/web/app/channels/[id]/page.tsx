@@ -7,6 +7,7 @@ import { ApiError, api, newIdempotencyKey, type ResearchRunSummary } from "../..
 import { canEdit, useSession } from "../../../lib/session";
 import { STATE_LABEL } from "../../labels";
 import { styles } from "../../styles";
+import { QuickGenerateForm } from "./quick-generate-form";
 
 export default function ChannelPage() {
   const { id } = useParams<{ id: string }>();
@@ -60,9 +61,11 @@ export default function ChannelPage() {
       </p>
       <h1 style={{ fontSize: 22 }}>{channel?.name ?? "チャンネル"}</h1>
 
+      {editable && <QuickGenerateForm channelId={id} csrfToken={session.csrfToken} />}
+
       {editable && (
         <section style={styles.section}>
-          <h2 style={{ fontSize: 18, marginTop: 0 }}>市場分析を開始</h2>
+          <h2 style={{ fontSize: 18, marginTop: 0 }}>市場分析だけを開始</h2>
           <form onSubmit={start}>
             <label style={styles.field}>
               キーワード（任意・カンマ区切り、最大 5 個。空ならチャンネル設定のジャンルを使います）

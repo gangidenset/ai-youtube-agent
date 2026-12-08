@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { createPrismaClient } from "@aya/db";
+import { createDefaultRegistry } from "@aya/platforms";
 import { requestRevision, type ReviseScriptOutput } from "@aya/orchestrator";
 import { MockClaudeProvider } from "@aya/providers";
 import { enqueueJobOnce, JobRunner } from "@aya/queue";
 import { type Script, ScriptSchema } from "@aya/schemas";
 import { afterAll, describe, expect, it } from "vitest";
 import { generateScriptHandler } from "../src/jobs/generate-script";
+import { optimizePlatformsHandler } from "../src/jobs/optimize-platforms";
 import { reviseHandler } from "../src/jobs/revise";
 import { createMockClaude } from "../src/mock-claude";
 
@@ -142,6 +144,14 @@ describe.runIf(databaseUrl)("generate_script / revise jobs (integration)", () =>
     new JobRunner(prisma, {
       generate_script: generateScriptHandler({ prisma, claude }),
       revise: reviseHandler({ prisma, claude }),
+      optimize_platforms: optimizePlatformsHandler({ prisma, claude, platforms: createDefaultRegistry() }),
+    });
+
+  /** 登録待ちの SNS 別最適化ジョブ */
+  const queuedOptimize = (projectId: string) =>
+    prisma.workflowJob.findFirst({
+      where: { projectId, jobType: "optimize_platforms", status: "QUEUED" },
+      orderBy: { createdAt: "desc" },
     });
 
   it("saves the master script as version 1 with its scenes, keeping the idea's target", async () => {
@@ -149,8 +159,10 @@ describe.runIf(databaseUrl)("generate_script / revise jobs (integration)", () =>
     const claude = new MockClaudeProvider({ generate_script: () => script() });
     expect(await runner(claude).run(job.id)).toEqual({ status: "SUCCEEDED" });
 
+    // 台本ができたら SNS 別テキストの工程へ進み、optimize_platforms が登録される
     const fresh = await prisma.videoProject.findUniqueOrThrow({ where: { id: project.id } });
-    expect(fresh).toMatchObject({ state: "SCRIPT_GENERATION", currentScriptVersion: 1 });
+    expect(fresh).toMatchObject({ state: "PLATFORM_OPTIMIZATION", currentScriptVersion: 1 });
+    expect((await queuedOptimize(project.id))?.input).toEqual({ projectId: project.id, scriptVersion: 1 });
     const v1 = await prisma.script.findUniqueOrThrow({
       where: { projectId_version: { projectId: project.id, version: 1 } },
       include: { scenes: { orderBy: { sceneNumber: "asc" } } },
@@ -234,6 +246,12 @@ describe.runIf(databaseUrl)("generate_script / revise jobs (integration)", () =>
     const claude = createMockClaude();
     claude.register("generate_script", () => script());
     await runner(claude).run(job.id);
+    // SNS 別テキストを作って承認待ちになってから修正を依頼する
+    const optimize = await queuedOptimize(project.id);
+    expect(await runner(claude).run(optimize?.id ?? "")).toEqual({ status: "SUCCEEDED" });
+    expect((await prisma.videoProject.findUniqueOrThrow({ where: { id: project.id } })).state).toBe(
+      "WAITING_APPROVAL",
+    );
 
     const actorId = await user();
     const req = await requestRevision(prisma, {
@@ -256,7 +274,9 @@ describe.runIf(databaseUrl)("generate_script / revise jobs (integration)", () =>
 
     expect(await runner(claude).run(req.jobId)).toEqual({ status: "SUCCEEDED" });
     const fresh = await prisma.videoProject.findUniqueOrThrow({ where: { id: project.id } });
-    expect(fresh).toMatchObject({ currentScriptVersion: 2, state: "SCRIPT_GENERATION" });
+    // 新しい版の SNS 別テキストを作り直す
+    expect(fresh).toMatchObject({ currentScriptVersion: 2, state: "PLATFORM_OPTIMIZATION" });
+    expect((await queuedOptimize(project.id))?.input).toEqual({ projectId: project.id, scriptVersion: 2 });
     const v2 = await prisma.script.findUniqueOrThrow({
       where: { projectId_version: { projectId: project.id, version: 2 } },
     });
@@ -289,7 +309,7 @@ describe.runIf(databaseUrl)("generate_script / revise jobs (integration)", () =>
       }),
     });
     await runner(claude).run(job.id);
-    // 承認待ちからの修正は REVISING を経て SCRIPT_GENERATION に戻る
+    // 承認待ちからの修正は REVISING を経て PLATFORM_OPTIMIZATION（SNS 別テキストの作り直し）へ進む
     await prisma.videoProject.update({ where: { id: project.id }, data: { state: "WAITING_APPROVAL" } });
     const req = await requestRevision(prisma, {
       projectId: project.id,
@@ -317,8 +337,9 @@ describe.runIf(databaseUrl)("generate_script / revise jobs (integration)", () =>
       orderBy: { createdAt: "asc" },
     });
     expect(transitions.map((t) => [t.fromState, t.toState])).toEqual([
+      ["SCRIPT_GENERATION", "PLATFORM_OPTIMIZATION"],
       ["WAITING_APPROVAL", "REVISING"],
-      ["REVISING", "SCRIPT_GENERATION"],
+      ["REVISING", "PLATFORM_OPTIMIZATION"],
     ]);
   });
 });

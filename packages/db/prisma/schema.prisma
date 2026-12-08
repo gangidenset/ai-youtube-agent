@@ -476,6 +476,8 @@ model VideoProject {
   /// PAUSED / FAILED から再開するときの戻り先
   resumeState          WorkflowState? @map("resume_state")
   currentScriptVersion Int?           @map("current_script_version")
+  /// 出力先 Target ID（packages/platforms の Registry に登録済みのもの）。企画の採用時に決め、SNS 別テキストの生成対象にする
+  targets              String[]       @default([])
   /// Phase 2 で render_jobs への外部キーを追加する
   currentRenderId      String?        @map("current_render_id") @db.Uuid
   totalCostUsd         Decimal        @default(0) @map("total_cost_usd") @db.Decimal(12, 6)

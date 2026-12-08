@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createPrismaClient } from "@aya/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildGenerateIdeaTask, IdeaSetSchema, SelectionError, selectIdea } from "../src";
+import { buildGenerateIdeaTask, IdeaSetSchema, runTargets, SelectionError, selectIdea } from "../src";
 
 describe("buildGenerateIdeaTask", () => {
   it("passes trends as data, evidence titles as untrusted data, and keeps system blocks cacheable", () => {
@@ -127,6 +127,19 @@ describe.runIf(databaseUrl)("selectIdea (integration)", () => {
     expect(await selectIdea(prisma, { ideaId: ideas[1]!.id, trigger: "USER" })).toMatchObject({
       unchanged: true,
     });
+  });
+
+  it("keeps the output targets chosen for a quick-generate run on the project", async () => {
+    const { run, ideas } = await prepare();
+    await prisma.researchRun.update({
+      where: { id: run.id },
+      data: { params: { mode: "QUICK", targets: ["x_video", "tiktok"] } },
+    });
+    const result = await selectIdea(prisma, { ideaId: ideas[0]!.id, trigger: "SYSTEM" });
+    const project = await prisma.videoProject.findUniqueOrThrow({ where: { id: result.projectId } });
+    expect(project.targets).toEqual(["x_video", "tiktok"]);
+    expect(runTargets({ targets: [1, "", "tiktok"] })).toEqual(["tiktok"]);
+    expect(runTargets(null)).toBeNull();
   });
 
   it("swaps the selected idea before script generation and cancels the queued job", async () => {

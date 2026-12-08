@@ -40,6 +40,11 @@ export interface GenerateIdeaDeps {
  * 3. video_ideas に保存し、企画選択待ち（WAITING_IDEA_SELECTION）にする
  * 4. 自動採用（AUTO_TOP）なら条件を満たす最良の案を採用して動画プロジェクトを作る。条件を満たす案が無ければ担当者の選択を待つ
  */
+/** かんたん生成で始めた市場分析か */
+export function isQuickRun(params: unknown): boolean {
+  return (params as { mode?: unknown } | null)?.mode === "QUICK";
+}
+
 export function generateIdeaHandler(deps: GenerateIdeaDeps): JobHandler {
   return async (ctx) => {
     const { researchRunId } = GenerateIdeaInput.parse(ctx.input);
@@ -189,7 +194,8 @@ export function generateIdeaHandler(deps: GenerateIdeaDeps): JobHandler {
       return created;
     });
 
-    const mode = settings?.ideaSelectionMode ?? "AUTO_TOP";
+    // かんたん生成（POST /quick-generate）はチャンネル設定に関係なく自動採用する。条件を満たす案が無ければ人の選択を待つ
+    const mode = isQuickRun(run.params) ? "AUTO_TOP" : (settings?.ideaSelectionMode ?? "AUTO_TOP");
     if (mode !== "AUTO_TOP") return { outputRef: `video_ideas:${saved.length}:manual`, costUsd };
 
     const auto = selectAutoTop(saved);

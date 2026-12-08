@@ -8,6 +8,7 @@ import {
   saveScriptVersion,
   type ScriptChannelInput,
   type ScriptIdeaInput,
+  startPlatformOptimization,
 } from "@aya/orchestrator";
 import type { ClaudeProvider, LlmTask } from "@aya/providers";
 import { type JobHandler, NonRetryableError } from "@aya/queue";
@@ -112,7 +113,7 @@ export async function completeCheckedScript<T>(
 /**
  * 台本生成ジョブ（docs/workflow.md: SCRIPT_GENERATION）。
  * 採用された企画から SNS 中立のマスター台本（§17）を作り、版 1 として保存する。
- * 次の工程（SNS 別テキスト: PLATFORM_OPTIMIZATION）への接続は Issue #14 で行う。それまではこの状態で修正を受け付ける。
+ * 保存したら PLATFORM_OPTIMIZATION に進め、SNS 別テキストの生成（optimize_platforms）を登録する。
  */
 export function generateScriptHandler(deps: GenerateScriptDeps): JobHandler {
   return async (ctx) => {
@@ -158,11 +159,22 @@ export function generateScriptHandler(deps: GenerateScriptDeps): JobHandler {
       if (fresh.state !== "SCRIPT_GENERATION" || fresh.scripts.length > 0 || fresh.ideaId !== ideaId)
         return null;
       // 企画の target は台本でも変えない
-      return saveScriptVersion(tx, {
+      const result = await saveScriptVersion(tx, {
         projectId: project.id,
         script: { ...script, target: project.idea?.target ?? script.target },
         createdBy: "AI",
       });
+      // 次の工程（SNS 別テキスト）へ。Phase 1 は動画生成を飛ばす（docs/workflow.md）
+      await startPlatformOptimization(tx, {
+        projectId: project.id,
+        channelId: project.channelId,
+        from: "SCRIPT_GENERATION",
+        scriptVersion: result.version,
+        origin: "initial",
+        trigger: "JOB",
+        jobId: ctx.job.id,
+      });
+      return result;
     });
     if (!saved) return { outputRef: "skipped:changed_while_generating", costUsd };
     return { outputRef: `scripts:${saved.scriptId}:v${saved.version}`, costUsd };

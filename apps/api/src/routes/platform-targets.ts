@@ -15,6 +15,7 @@ export async function platformTargetRoutes(app: FastifyInstance, platforms: Plat
         aspectRatio: c.video.aspectRatio,
         maxDurationSec: c.video.maxDurationSec,
         recommendedDurationSec: c.video.recommendedDurationSec,
+        requiredFields: c.text.requiredFields,
         specVersion: c.specVersion,
         verified: c.verified,
       })),

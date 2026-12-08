@@ -22,7 +22,7 @@ const IdempotencyKey = z.string().regex(/^[A-Za-z0-9._:-]{8,128}$/);
 
 const notFound = () => new AppError(404, "NOT_FOUND", "見つかりません");
 
-function idempotencyKeyOf(request: FastifyRequest): string {
+export function idempotencyKeyOf(request: FastifyRequest): string {
   const parsed = IdempotencyKey.safeParse(request.headers["idempotency-key"]);
   if (!parsed.success) {
     throw new AppError(
@@ -32,6 +32,56 @@ function idempotencyKeyOf(request: FastifyRequest): string {
     );
   }
   return parsed.data;
+}
+
+export interface CreateResearchRunInput {
+  channelId: string;
+  actorId: string;
+  idempotencyKey: string;
+  keywords: string[];
+  region: string;
+  params: Record<string, unknown>;
+}
+
+/**
+ * 市場分析を作り、market_research ジョブを同じトランザクションで登録する（Transactional Outbox）。
+ * 同じ Idempotency-Key で既に登録されていれば、その分析を返す。
+ */
+export async function createResearchRun(
+  prisma: PrismaClient,
+  input: CreateResearchRunInput,
+): Promise<{ researchRunId: string; jobId: string }> {
+  const existing = await prisma.workflowJob.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+  if (existing?.researchRunId) return { researchRunId: existing.researchRunId, jobId: existing.id };
+  return prisma.$transaction(async (tx) => {
+    const run = await tx.researchRun.create({
+      data: {
+        channelId: input.channelId,
+        state: "MARKET_RESEARCH",
+        keywords: input.keywords,
+        region: input.region,
+        params: input.params as object,
+      },
+    });
+    await tx.workflowTransition.create({
+      data: {
+        entityType: "RESEARCH_RUN",
+        entityId: run.id,
+        fromState: null,
+        toState: "MARKET_RESEARCH",
+        trigger: "USER",
+        actorId: input.actorId,
+      },
+    });
+    const { job } = await enqueueJob(tx, {
+      jobType: "market_research",
+      idempotencyKey: input.idempotencyKey,
+      input: { researchRunId: run.id },
+      channelId: input.channelId,
+      researchRunId: run.id,
+    });
+    return { researchRunId: run.id, jobId: job.id };
+  });
 }
 
 export async function researchRunRoutes(app: FastifyInstance, prisma: PrismaClient): Promise<void> {
@@ -66,34 +116,13 @@ export async function researchRunRoutes(app: FastifyInstance, prisma: PrismaClie
       );
     }
 
-    const result = await prisma.$transaction(async (tx) => {
-      const run = await tx.researchRun.create({
-        data: {
-          channelId,
-          state: "MARKET_RESEARCH",
-          keywords,
-          region: settings?.region ?? "JP",
-          params: { lookbackDays: body.data.lookbackDays },
-        },
-      });
-      await tx.workflowTransition.create({
-        data: {
-          entityType: "RESEARCH_RUN",
-          entityId: run.id,
-          fromState: null,
-          toState: "MARKET_RESEARCH",
-          trigger: "USER",
-          actorId: auth.userId,
-        },
-      });
-      const { job } = await enqueueJob(tx, {
-        jobType: "market_research",
-        idempotencyKey,
-        input: { researchRunId: run.id },
-        channelId,
-        researchRunId: run.id,
-      });
-      return { researchRunId: run.id, jobId: job.id };
+    const result = await createResearchRun(prisma, {
+      channelId,
+      actorId: auth.userId,
+      idempotencyKey,
+      keywords,
+      region: settings?.region ?? "JP",
+      params: { lookbackDays: body.data.lookbackDays },
     });
     return reply.status(202).send(result);
   });

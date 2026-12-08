@@ -62,6 +62,8 @@ export interface ResearchRunSummary {
 
 export interface ResearchRunDetail extends ResearchRunSummary {
   channelId: string;
+  /** かんたん生成で始めた分析は mode = "QUICK" */
+  params: { mode?: string; theme?: string; targets?: string[] } | null;
   region: string;
   quotaUsed: number;
   jobs: {
@@ -184,6 +186,79 @@ export interface ScriptDiff {
   unchanged: boolean;
 }
 
+export interface PlatformTargetItem {
+  id: string;
+  platform: string;
+  displayName: string;
+  aspectRatio: string;
+  verified: boolean;
+}
+
+export interface ChannelSettingsSummary {
+  channelId: string;
+  genre: string | null;
+  defaultTargets: string[];
+  ideaSelectionMode: "AUTO_TOP" | "MANUAL";
+}
+
+export interface VariantMetadata {
+  targetId: string;
+  title?: string;
+  caption?: string;
+  description?: string;
+  hashtags: string[];
+  cta?: string;
+  hook?: { templateId: string; narration: string; overlayText: string };
+}
+
+export interface VariantIssue {
+  field: string;
+  code: string;
+  message: string;
+  limit?: number;
+  actual?: number;
+}
+
+export type VariantStatus = "GENERATING" | "PENDING" | "READY" | "APPROVED" | "REJECTED";
+
+export interface VariantItem {
+  targetId: string;
+  platform: string;
+  displayName: string;
+  aspectRatio: string;
+  verified: boolean;
+  status: VariantStatus;
+  fields: {
+    required: string[];
+    titleLimit: number | null;
+    captionLimit: number | null;
+    descriptionLimit: number | null;
+    hashtagLimit: number;
+    lengthUnit: "CHAR" | "WEIGHTED";
+  };
+  metadata: VariantMetadata | null;
+  postText: { title?: string; body: string } | null;
+  issues: VariantIssue[];
+  editedByUser: boolean;
+  uncertainty: { basis: "MEASURED" | "ESTIMATED"; note: string; fitNote: string | null };
+}
+
+export interface VariantsResponse {
+  state: string;
+  scriptVersion: number | null;
+  canEdit: boolean;
+  notice: string;
+  variants: VariantItem[];
+}
+
+export interface VariantPatch {
+  title?: string | null;
+  caption?: string | null;
+  description?: string | null;
+  cta?: string | null;
+  hashtags?: string[];
+}
+
 export const api = {
   login: (email: string, password: string) =>
     request<SessionResponse>("/api/v1/auth/login", {
@@ -215,6 +290,26 @@ export const api = {
       method: "POST",
       csrfToken,
     }),
+  listPlatformTargets: () => request<{ targets: PlatformTargetItem[] }>("/api/v1/platform-targets"),
+  getChannelSettings: (channelId: string) =>
+    request<ChannelSettingsSummary>(`/api/v1/channels/${channelId}/settings`),
+  quickGenerate: (
+    body: { channelId: string; theme: string; targets: string[] },
+    csrfToken: string,
+    idempotencyKey: string,
+  ) =>
+    request<{ researchRunId: string; jobId: string; targets: string[] }>("/api/v1/quick-generate", {
+      method: "POST",
+      csrfToken,
+      headers: { "idempotency-key": idempotencyKey },
+      body: JSON.stringify(body),
+    }),
+  getVariants: (projectId: string) => request<VariantsResponse>(`/api/v1/projects/${projectId}/variants`),
+  updateVariant: (projectId: string, targetId: string, patch: VariantPatch, csrfToken: string) =>
+    request<{ status: VariantStatus; issues: VariantIssue[] }>(
+      `/api/v1/projects/${projectId}/variants/${targetId}`,
+      { method: "PATCH", csrfToken, body: JSON.stringify(patch) },
+    ),
   getProject: (id: string) => request<ProjectDetail>(`/api/v1/projects/${id}`),
   getScriptDiff: (id: string, from: number, to: number) =>
     request<ScriptDiff>(`/api/v1/projects/${id}/scripts/diff?from=${from}&to=${to}`),
