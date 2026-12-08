@@ -59,7 +59,12 @@ test("テーマと SNS を選んで生成し、SNS 別の結果を確認・修�
   await test.step("③ 動画を生成 → 企画が自動採用されたらプロジェクト画面へ", async () => {
     await page.getByRole("button", { name: "③ 動画を生成" }).click();
     await page.waitForURL(/\/research-runs\//);
-    await shot(page, "3-research-run");
+    // 読み込みが終わってから撮る（自動採用が速いと、撮る前にプロジェクト画面へ移ることがある）
+    await page
+      .getByRole("heading", { name: /市場分析/ })
+      .waitFor({ timeout: 10_000 })
+      .then(() => shot(page, "3-research-run"))
+      .catch(() => undefined);
     await page.waitForURL(/\/projects\//, { timeout: 120_000 });
   });
 
